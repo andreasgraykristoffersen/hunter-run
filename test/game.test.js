@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Room, GameError, cleanBorder, cleanSettings, metersOutside } = require('../game');
+const { Room, GameError, cleanBorder, cleanSettings, metersOutside } = require('../docs/game');
 
 const C = { lat: 55.68, lng: 12.57 };
 const at = (east, north = 0, acc = 0) => ({ lat: C.lat + north / 111320, lng: C.lng + east / (111320 * Math.cos((C.lat * Math.PI) / 180)), acc });
@@ -164,4 +164,13 @@ test('bad input is refused', () => {
   assert.equal(cleanSettings(room.settings, { pingSec: 'abc' }).pingSec, 120);
   assert.equal(room.join('Bo', 0).name, 'Bo');
   assert.equal(room.join('bo', 0).name, 'bo 2');
+});
+
+test('a saved room goes on where it stopped', () => {
+  const { room, hunter } = game();
+  room.tick(240000);
+  const back = Room.fromJSON(JSON.parse(JSON.stringify(room)));
+  assert.deepEqual(back.view(back.players.get(hunter.id), 240000), room.view(hunter, 240000));
+  back.tick(360000);
+  assert.equal(back.nextPing, 480000);
 });

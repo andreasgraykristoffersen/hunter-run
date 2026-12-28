@@ -1,6 +1,8 @@
 'use strict';
 // All game rules live here. No network code, and the clock is passed in, so the rules can be tested.
-const crypto = require('node:crypto');
+(() => {
+const randomInt = (n) => Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * n);
+const randomId = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 const DEFAULTS = {
   hideSec: 120, // head start for runners
@@ -23,7 +25,6 @@ const MAX_PLAYERS = 30;
 const TAG_ANSWER_MS = 15000;
 const TAG_COOLDOWN_MS = 5000;
 const LOST_MS = 20000;
-const HOST_AWAY_MS = 60000;
 
 class GameError extends Error {}
 const fail = (msg) => { throw new GameError(msg); };
@@ -95,7 +96,7 @@ function cleanSettings(old, s) {
 
 // ---------- room ----------
 class Room {
-  constructor(code, now) {
+  constructor(code) {
     this.code = code;
     this.phase = 'lobby'; // lobby -> hiding -> hunting -> ended
     this.settings = { ...DEFAULTS };
@@ -106,7 +107,13 @@ class Room {
     this.feedId = 0;
     this.seen = [];
     this.result = null;
-    this.emptySince = now;
+  }
+
+  toJSON() { return { ...this, players: this.list }; }
+  static fromJSON(o) {
+    const room = Object.assign(new Room(o.code), o);
+    room.players = new Map(o.players.map((p) => [p.id, p]));
+    return room;
   }
 
   get list() { return [...this.players.values()]; }
@@ -127,8 +134,8 @@ class Room {
     let name = base;
     for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} ${i}`;
     const p = {
-      id: crypto.randomBytes(5).toString('hex'),
-      token: crypto.randomBytes(18).toString('base64url'),
+      id: randomId(5),
+      token: randomId(16),
       name,
       role: null,
       online: true,
@@ -166,7 +173,7 @@ class Room {
     if (!this.playing) return;
     if (this.players.size < 2) return this.end(now, 'stopped');
     if (this.hunters.length === 0 && this.runners.length > 1) {
-      const next = this.runners[crypto.randomInt(this.runners.length)];
+      const next = this.runners[randomInt(this.runners.length)];
       this.makeHunter(next);
       this.say(now, `No hunters left. ${next.name} is the new hunter`, 'caught');
     }
@@ -190,7 +197,7 @@ class Room {
     if (this.settings.hunters >= this.players.size) fail('Too many hunters. There must be at least 1 runner.');
     const order = this.list;
     for (let i = order.length - 1; i > 0; i--) {
-      const j = crypto.randomInt(i + 1);
+      const j = randomInt(i + 1);
       [order[i], order[j]] = [order[j], order[i]];
     }
     order.forEach((q, i) => {
@@ -311,8 +318,6 @@ class Room {
 
   // Runs twice a second.
   tick(now) {
-    const host = this.players.get(this.hostId);
-    if (host && !host.online && now - host.lastMsg > HOST_AWAY_MS && this.list.some((p) => p.online)) this.passHost(now);
     if (!this.playing) return;
     if (this.phase === 'hiding' && now >= this.huntAt) {
       this.phase = 'hunting';
@@ -361,4 +366,6 @@ class Room {
   }
 }
 
-module.exports = { Room, GameError, cleanBorder, cleanSettings, metersOutside, distance, DEFAULTS };
+const Rules = { Room, GameError, cleanBorder, cleanSettings, metersOutside };
+if (typeof module !== 'undefined') module.exports = Rules; else window.Rules = Rules;
+})();

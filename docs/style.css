@@ -1,8 +1,8 @@
 /* Look: orienteering. White and orange control flag, forest green ink, purple course line.
    Orange always means hunter, blue always means runner. */
-@font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url(/vendor/barlow/barlow-latin-500-normal.woff2) format("woff2"); }
-@font-face { font-family: Barlow; font-weight: 700; font-display: swap; src: url(/vendor/barlow/barlow-latin-700-normal.woff2) format("woff2"); }
-@font-face { font-family: "Barlow Condensed"; font-weight: 800; font-display: swap; src: url(/vendor/barlow-condensed/barlow-condensed-latin-800-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url(vendor/barlow-500.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 700; font-display: swap; src: url(vendor/barlow-700.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 800; font-display: swap; src: url(vendor/barlow-condensed-800.woff2) format("woff2"); }
 
 :root {
   color-scheme: light;
@@ -66,8 +66,9 @@ button { cursor: pointer; touch-action: manipulation; }
 /* lobby */
 .codebar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: calc(16px + var(--safeT)) 20px 16px; background: var(--ink); color: var(--white); }
 .codebar span { display: block; }
-.codebar strong { font: 800 64px/.9 var(--head); letter-spacing: .08em; }
+.codebar strong { font: 800 58px/.9 var(--head); letter-spacing: .05em; }
 .notice { padding: 12px 20px; background: var(--tint); }
+.notice + .notice { border-top: 1px solid var(--line); }
 .notice.bad { background: var(--alarm); color: var(--white); }
 .screen section { padding: 22px 20px 0; }
 .head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: 8px; }
@@ -90,7 +91,17 @@ button { cursor: pointer; touch-action: manipulation; }
 .full { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--tint); }
 .map { position: absolute; inset: 0; z-index: 0; background: var(--tint); font: inherit; }
 .leaflet-control-attribution { font-size: 11px; }
-.edTop { position: relative; z-index: 2; display: flex; justify-content: center; padding: calc(12px + var(--safeT)) 60px 0; pointer-events: none; }
+.edTop { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: calc(12px + var(--safeT)) 12px 0; pointer-events: none; }
+.edTop > * { pointer-events: auto; }
+#findForm { display: flex; gap: 8px; width: 100%; max-width: 520px; }
+#find { flex: 1; min-width: 0; height: 52px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 8px; background: var(--white); -webkit-appearance: none; appearance: none; }
+#find::placeholder { color: var(--soft); opacity: 1; }
+#found { width: 100%; max-width: 520px; max-height: 40dvh; overflow: auto; background: var(--white); border: 2px solid var(--ink); border-radius: 8px; }
+#found p { padding: 12px 14px; }
+#found button { display: block; width: 100%; min-height: 52px; padding: 8px 14px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; font-weight: 700; }
+#found button:last-child { border-bottom: 0; }
+#found small { display: block; color: var(--soft); font-weight: 500; font-size: 14px; }
+.edBottom .round { top: -74px; bottom: auto; }
 .seg { display: flex; border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; pointer-events: auto; }
 .seg button { min-height: 48px; padding: 0 24px; border: 0; background: var(--white); font-weight: 700; }
 .seg button[aria-pressed=true] { background: var(--ink); color: var(--white); }

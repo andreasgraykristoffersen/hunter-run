@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Hunter Run",
+  "short_name": "Hunter Run",
+  "description": "GPS tag for your whole group.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#10261c",
+  "theme_color": "#10261c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -29,5 +29,5 @@ const flag = (pad) => (x, y) => {
   return x + y < 1 ? WHITE : ORANGE;
 };
 for (const [name, size, pad] of [['icon-180', 180, 0.17], ['icon-192', 192, 0.14], ['icon-512', 512, 0.14], ['icon-mask-512', 512, 0.24]]) {
-  fs.writeFileSync(path.join(__dirname, '../public', `${name}.png`), png(size, flag(pad)));
+  fs.writeFileSync(path.join(__dirname, '../docs', `${name}.png`), png(size, flag(pad)));
 }

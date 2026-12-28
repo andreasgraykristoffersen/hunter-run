@@ -5,15 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hunter Run</title>
 <meta name="description" content="GPS tag for your whole group. Hunters chase, runners hide, the map tells on you.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; connect-src 'self' https://nominatim.openstreetmap.org wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#10261c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Hunter Run">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icon-192.png">
-<link rel="apple-touch-icon" href="/icon-180.png">
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 
@@ -26,7 +28,7 @@
     <button class="btn main" id="createBtn" type="submit">Make a room</button>
     <div class="joinrow">
       <label class="field">Room code
-        <input id="code" maxlength="4" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+        <input id="code" maxlength="6" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
       </label>
       <button class="btn" id="joinBtn" type="button">Join</button>
     </div>
@@ -43,6 +45,7 @@
     <button class="btn onDark" id="shareBtn" type="button">Invite</button>
   </header>
   <p id="gpsBox" class="notice" role="status"></p>
+  <p id="hostNote" class="notice">You are the host. The game runs on your phone, so keep it open with the screen on until the game is over.</p>
   <section>
     <div class="head"><h2>Border</h2><button class="btn small" id="borderBtn" type="button">Draw border</button></div>
     <div id="miniMap" class="mini" hidden></div>
@@ -66,12 +69,18 @@
 <main id="editor" class="full" hidden>
   <div id="editMap" class="map"></div>
   <div class="edTop">
+    <form id="findForm" role="search">
+      <input id="find" type="search" placeholder="Search for a place" aria-label="Search for a place" enterkeyhint="search" autocomplete="off">
+      <button class="btn main" id="findBtn" type="submit">Search</button>
+    </form>
+    <div id="found" hidden></div>
     <div class="seg" role="group" aria-label="Border shape">
       <button type="button" id="modeCircle" aria-pressed="true">Circle</button>
       <button type="button" id="modeDraw" aria-pressed="false">Draw</button>
     </div>
   </div>
   <div class="edBottom">
+    <button id="findMe" class="btn round" type="button" aria-label="Go to where I am"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg></button>
     <p id="edHelp"></p>
     <label id="sizeRow">Size <output id="sizeOut"></output>
       <input id="size" type="range" min="0" max="100" value="38">
@@ -116,7 +125,7 @@
   </div>
 </main>
 
-<div id="offline" role="status" hidden>No connection. Trying again…</div>
+<div id="offline" role="status" hidden></div>
 <div id="toasts" role="status" aria-live="polite"></div>
 
 <dialog id="dlg">
@@ -126,7 +135,11 @@
   <div id="dlgBtns" class="stack"></div>
 </dialog>
 
-<script src="/vendor/leaflet/leaflet.js"></script>
-<script src="/app.js"></script>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/mqtt.min.js"></script>
+<script src="game.js"></script>
+<script src="net.js"></script>
+<script src="host.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

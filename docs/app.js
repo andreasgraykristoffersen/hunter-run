@@ -132,6 +132,7 @@ function startGps() {
     if (Date.now() - lastSent > 900) sendPos();
     renderGps();
     drawMe();
+    editorGps();
   }, (e) => {
     if (e.code === 1) {
       gpsError = 'GPS is blocked. Allow location for this site in your phone settings, then open the game again.';
@@ -163,50 +164,97 @@ function renderGps() {
 }
 
 // ---------- connection ----------
-let ws = null;
-let retry = 0;
-let queued = null; // create or join message waiting for the connection
-function connect() {
-  if (ws && ws.readyState < 2) return;
-  const sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws = sock;
-  sock.onopen = () => {
-    retry = 0;
-    $('offline').hidden = true;
-    if (queued) { send(queued); queued = null; } else if (session) send({ t: 'resume', code: session.code, token: session.token });
-  };
-  sock.onmessage = (e) => handle(JSON.parse(e.data));
-  sock.onclose = () => {
-    if (ws !== sock) return;
-    ws = null;
-    if (!session && !queued) return;
-    $('offline').hidden = false;
-    setTimeout(connect, Math.min(8000, 500 * 2 ** retry++));
-  };
+// The host's phone runs the room (host.js). Everyone else talks to it through net.js.
+let link = null;
+let tries = 0; // goes up when a newer attempt replaces this one
+let wantTimer = null;
+const tabId = Net.randomHex(8);
+function offline(text) {
+  $('offline').textContent = text || '';
+  $('offline').hidden = !text;
 }
-function send(m) {
-  if (ws?.readyState === 1) { ws.send(JSON.stringify(m)); return true; }
-  return false;
+function busy(on) { $('createBtn').disabled = $('joinBtn').disabled = on; }
+function unlink() {
+  tries++;
+  clearInterval(wantTimer);
+  link?.close();
+  link = null;
 }
+async function openRoom(opts) {
+  unlink();
+  const mine = tries;
+  busy(true);
+  store.set('owner', tabId);
+  try {
+    const host = await makeHost({
+      mqtt,
+      ...opts,
+      onMessage: (m) => { if (mine === tries) handle(m); },
+      save: (room) => store.set('room', room && { at: Date.now(), room }),
+      stillMine: () => [null, tabId].includes(store.get('owner')),
+    });
+    if (mine !== tries) return host.close();
+    link = host;
+    if (me) sendPos();
+  } catch (e) { toast(e.message, true); }
+  busy(false);
+}
+async function joinRoom(code, first) {
+  unlink();
+  const mine = tries;
+  const cid = session?.cid || Net.randomHex(8);
+  let open = false;
+  let inside = false;
+  const ask = () => { if (open && !inside) link?.send(first && !session?.token ? first : { t: 'resume', token: session?.token }); };
+  if (first) {
+    busy(true);
+    setTimeout(() => {
+      if (mine !== tries || inside) return;
+      unlink();
+      busy(false);
+      toast('No answer from that room. Check the code, and that the host has the game open.', true);
+    }, 15000);
+  } else offline(`Looking for room ${code}…`);
+  const l = await Net.playerLink({
+    mqtt,
+    code,
+    cid,
+    onOpen: () => { if (mine !== tries) return; open = true; inside = false; ask(); },
+    onLost: () => { if (mine === tries) offline('No contact with the host. Trying again…'); },
+    onMessage: (m) => {
+      if (mine !== tries) return;
+      if (m.t === 'joined') { inside = true; busy(false); offline(); m.cid = cid; }
+      handle(m);
+    },
+  });
+  if (mine !== tries) return l.close();
+  link = l;
+  wantTimer = setInterval(ask, 3000);
+  ask();
+}
+const send = (m) => !!link && link.send(m);
 function act(m) { if (!send(m)) toast('No connection. Try again in a moment.', true); }
+setInterval(() => { if (S && session?.host && link) offline(link.isUp() ? '' : 'No internet. Players cannot reach your game.'); }, 2000);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  if (session) connect();
   keepAwake();
   sendPos();
 });
 
 function handle(m) {
   if (m.t === 'joined') {
-    session = { code: m.code, token: m.token };
+    session = m.host ? { code: m.code, host: true } : { code: m.code, cid: m.cid, token: m.token };
     store.set('session', session);
     lastFeed = null;
     startGps();
     sendPos();
   } else if (m.t === 'gone') {
+    unlink();
+    busy(false);
+    offline();
     session = null;
     S = null;
-    store.set('session', null);
+    if (!m.keep) store.set('session', null);
     stopGps();
     me = null;
     editing = false;
@@ -218,6 +266,7 @@ function handle(m) {
     toast(m.msg, true);
     if (S) render(); // puts a refused setting back
   } else if (m.t === 'state') {
+    if (S && m.now < S.now) return; // arrived late
     const before = S;
     S = m;
     clockOffset = m.now - Date.now();
@@ -308,9 +357,9 @@ function drawBorder(layer, b) {
 $('name').value = store.get('name') || '';
 const linkCode = new URLSearchParams(location.search).get('room');
 if (linkCode) {
-  $('code').value = linkCode.slice(0, 4).toUpperCase();
-  history.replaceState(null, '', '/');
-  if (session && session.code !== $('code').value) { session = null; store.set('session', null); }
+  $('code').value = linkCode.slice(0, 6).toUpperCase();
+  history.replaceState(null, '', location.pathname);
+  if (session && session.code !== $('code').value) session = null;
   $('joinBtn').classList.add('main');
   $('createBtn').classList.remove('main');
 }
@@ -318,10 +367,10 @@ function enter(msg) {
   const name = $('name').value.trim();
   if (!name) { toast('Write your name first.', true); return $('name').focus(); }
   store.set('name', name);
-  const m = { ...msg, name };
-  if (send(m)) return;
-  queued = m;
-  connect();
+  session = null;
+  offline();
+  if (msg.t === 'create') openRoom({ name });
+  else joinRoom(msg.code, { t: 'join', name });
 }
 $('homeForm').onsubmit = (e) => {
   e.preventDefault();
@@ -330,7 +379,7 @@ $('homeForm').onsubmit = (e) => {
 };
 $('joinBtn').onclick = () => {
   const code = $('code').value.trim().toUpperCase();
-  if (code.length !== 4) { toast('The room code is 4 letters.', true); return $('code').focus(); }
+  if (code.length !== 6) { toast('The room code is 6 letters.', true); return $('code').focus(); }
   enter({ t: 'join', code });
 };
 
@@ -385,6 +434,8 @@ let miniKey = '';
 function renderLobby() {
   const host = isHost();
   $('roomCode').textContent = S.code;
+  $('hostNote').hidden = !host;
+  $('leaveBtn').textContent = host ? 'Close room' : 'Leave room';
   renderGps();
 
   $('borderBtn').hidden = !host;
@@ -443,7 +494,7 @@ function playerRow(p, canKick) {
   return li;
 }
 $('shareBtn').onclick = async () => {
-  const url = `${location.origin}/?room=${S.code}`;
+  const url = `${new URL('./', location.href)}?room=${S.code}`;
   if (navigator.share) {
     try { await navigator.share({ title: 'Hunter Run', text: `Join my game. Code: ${S.code}`, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -454,7 +505,10 @@ $('startBtn').onclick = () => {
   if (!noGps.length) return act({ t: 'start' });
   confirmBox('Start without GPS?', `Hunters cannot see ${noGps.map((p) => p.name).join(', ')} on the map until their GPS works.`, 'Start anyway', () => act({ t: 'start' }));
 };
-const leave = () => confirmBox('Leave the room?', '', 'Leave', () => act({ t: 'leave' }));
+const leave = () => confirmBox(isHost() ? 'Close the room?' : 'Leave the room?', isHost() ? 'You are the host, so the game stops for everyone.' : '', isHost() ? 'Close room' : 'Leave', () => {
+  send({ t: 'leave' });
+  if (session) handle({ t: 'gone' }); // leave even without a connection
+});
 $('leaveBtn').onclick = leave;
 $('overLeave').onclick = leave;
 
@@ -476,6 +530,8 @@ $('borderBtn').onclick = () => {
     edLayer = L.layerGroup().addTo(edMap);
     edHandles = L.layerGroup().addTo(edMap);
     edMap.on('click', (e) => {
+      goToMe = false;
+      showFound(null);
       const p = { lat: e.latlng.lat, lng: e.latlng.wrap().lng };
       if (mode === 'circle') center = p;
       else if (corners.length < 60) corners.push(p);
@@ -487,12 +543,68 @@ $('borderBtn').onclick = () => {
   center = b?.type === 'circle' ? b.center : me && { lat: me.lat, lng: me.lng };
   corners = b?.type === 'poly' ? b.points.map((p) => ({ ...p })) : [];
   if (b?.type === 'circle') $('size').value = (Math.log(b.radius / 50) / Math.log(100)) * 100;
-  if (edMe) edMe.remove();
-  edMe = me && L.marker([me.lat, me.lng], { icon: icon('dot runner', 24), interactive: false }).addTo(edMap);
+  $('find').value = '';
+  showFound(null);
+  goToMe = !b && !me; // jump there as soon as the phone knows
+  editorGps();
   if (b) edMap.fitBounds(L.latLngBounds(borderPoints(b)), { padding: [30, 30], animate: false });
   else if (me) edMap.setView([me.lat, me.lng], 15, { animate: false });
   setMode(b?.type === 'poly' ? 'poly' : 'circle');
 };
+// ---------- search and find me ----------
+let goToMe = false;
+function editorGps() {
+  if (!editing || !edMap || !me) return;
+  if (!edMe) edMe = L.marker([me.lat, me.lng], { icon: icon('dot runner', 24), interactive: false }).addTo(edMap);
+  edMe.setLatLng([me.lat, me.lng]);
+  if (goToMe) moveEditor(me, null);
+}
+function moveEditor(p, box) {
+  goToMe = false;
+  if (mode === 'circle') center = { lat: p.lat, lng: p.lng };
+  drawEditor();
+  const b = editedBorder();
+  if (mode === 'circle' && b) edMap.fitBounds(L.latLngBounds(borderPoints(b)), { padding: [20, 20], animate: false });
+  else if (box) edMap.fitBounds(box, { maxZoom: 17, animate: false });
+  else edMap.setView([p.lat, p.lng], 16, { animate: false });
+}
+$('findMe').onclick = () => {
+  showFound(null);
+  if (me) return moveEditor(me, null);
+  goToMe = true;
+  startGps();
+  toast(gpsError || 'Finding you…', !!gpsError);
+};
+function showFound(items) {
+  $('found').hidden = !items;
+  $('found').replaceChildren(...(items || []));
+}
+// Asks OpenStreetMap only when you press Search. Their rules do not allow asking while you type.
+$('findForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $('find').value.trim();
+  if (!q) return;
+  $('find').blur();
+  $('findBtn').disabled = true;
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(q)}`);
+    if (!res.ok) throw new Error('search failed');
+    const places = await res.json();
+    showFound(places.length ? places.map((p) => {
+      const [first, ...rest] = p.display_name.split(', ');
+      const b = button(first, '', () => {
+        showFound(null);
+        const [s, n, w, east] = p.boundingbox.map(Number);
+        moveEditor({ lat: Number(p.lat), lng: Number(p.lon) }, [[s, w], [n, east]]);
+      });
+      b.append(el('small', '', rest.join(', ')));
+      return b;
+    }) : [el('p', '', 'Found nothing. Try another name, or add the city.')]);
+  } catch { toast('Search does not work right now. Move the map with your finger instead.', true); }
+  // At most one search a second.
+  setTimeout(() => { $('findBtn').disabled = false; }, 1000);
+};
+
 function setMode(m) {
   mode = m;
   $('modeCircle').setAttribute('aria-pressed', m === 'circle');
@@ -712,5 +824,9 @@ function renderOver() {
 $('againBtn').onclick = () => act({ t: 'again' });
 
 // ---------- go ----------
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-if (session) connect();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (session?.host) {
+  const saved = store.get('room');
+  if (saved?.room.code === session.code && Date.now() - saved.at < 3 * 3600000) openRoom({ saved: saved.room });
+  else { session = null; store.set('session', null); }
+} else if (session) joinRoom(session.code);
