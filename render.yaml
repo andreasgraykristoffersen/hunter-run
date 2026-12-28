@@ -1,0 +1,9 @@
+# Lets Render.com set up the game by itself (New > Blueprint).
+services:
+  - type: web
+    name: hunter-run
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hunter Run</title>
+<meta name="description" content="GPS tag for your whole group. Hunters chase, runners hide, the map tells on you.">
+<meta name="theme-color" content="#10261c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hunter Run">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<main id="home" class="screen">
+  <div class="flag"><h1>Hunter<br>Run</h1></div>
+  <form id="homeForm" class="stack" autocomplete="off">
+    <label class="field">Your name
+      <input id="name" maxlength="16" required autocomplete="nickname" enterkeyhint="done">
+    </label>
+    <button class="btn main" id="createBtn" type="submit">Make a room</button>
+    <div class="joinrow">
+      <label class="field">Room code
+        <input id="code" maxlength="4" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+      </label>
+      <button class="btn" id="joinBtn" type="button">Join</button>
+    </div>
+  </form>
+  <div class="stack foot">
+    <button class="btn quiet" id="installBtn" type="button" hidden>Install as app</button>
+    <p id="iosHint" hidden>To install on iPhone: tap Share, then “Add to Home Screen”.</p>
+  </div>
+</main>
+
+<main id="lobby" class="screen" hidden>
+  <header class="codebar">
+    <div><span class="small">Room code</span><strong id="roomCode"></strong></div>
+    <button class="btn onDark" id="shareBtn" type="button">Invite</button>
+  </header>
+  <p id="gpsBox" class="notice" role="status"></p>
+  <section>
+    <div class="head"><h2>Border</h2><button class="btn small" id="borderBtn" type="button">Draw border</button></div>
+    <div id="miniMap" class="mini" hidden></div>
+    <p id="noBorder" class="muted"></p>
+  </section>
+  <section>
+    <div class="head"><h2>Players</h2><span id="playerCount" class="muted"></span></div>
+    <ul id="players" class="players"></ul>
+  </section>
+  <section>
+    <h2>Settings</h2>
+    <div id="settings"></div>
+  </section>
+  <div class="startbar">
+    <p id="startNote" class="muted"></p>
+    <button class="btn main" id="startBtn" type="button">Start game</button>
+    <button class="btn quiet" id="leaveBtn" type="button">Leave room</button>
+  </div>
+</main>
+
+<main id="editor" class="full" hidden>
+  <div id="editMap" class="map"></div>
+  <div class="edTop">
+    <div class="seg" role="group" aria-label="Border shape">
+      <button type="button" id="modeCircle" aria-pressed="true">Circle</button>
+      <button type="button" id="modeDraw" aria-pressed="false">Draw</button>
+    </div>
+  </div>
+  <div class="edBottom">
+    <p id="edHelp"></p>
+    <label id="sizeRow">Size <output id="sizeOut"></output>
+      <input id="size" type="range" min="0" max="100" value="38">
+    </label>
+    <div id="drawRow" class="row" hidden>
+      <button class="btn" id="undoBtn" type="button">Undo corner</button>
+      <button class="btn" id="clearBtn" type="button">Clear</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="edCancel" type="button">Cancel</button>
+      <button class="btn main" id="edSave" type="button">Save border</button>
+    </div>
+  </div>
+</main>
+
+<main id="game" class="full" hidden>
+  <header id="hud">
+    <div class="hudRow"><strong id="role"></strong><span id="left"></span></div>
+    <div class="hudRow big"><span id="clock" class="num"></span><span id="clockText"></span></div>
+    <div class="hudRow small"><span id="endText"></span></div>
+  </header>
+  <div class="mapWrap">
+    <div id="gameMap" class="map"></div>
+    <div id="outBox" role="alert" hidden><strong id="outNum" class="num"></strong><span id="outText"></span></div>
+    <button id="centerBtn" class="btn round" type="button" aria-label="Center map on me">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>
+    </button>
+  </div>
+  <footer class="row">
+    <button class="btn main" id="tagBtn" type="button"></button>
+    <button class="btn" id="moreBtn" type="button">Players</button>
+  </footer>
+</main>
+
+<main id="over" class="screen" hidden>
+  <div id="winBox"><h1 id="winText"></h1><p id="winSub"></p></div>
+  <section><h2>Runners</h2><ol id="board" class="board"></ol></section>
+  <div class="startbar">
+    <p id="againNote" class="muted"></p>
+    <button class="btn main" id="againBtn" type="button">Play again</button>
+    <button class="btn quiet" id="overLeave" type="button">Leave room</button>
+  </div>
+</main>
+
+<div id="offline" role="status" hidden>No connection. Trying again…</div>
+<div id="toasts" role="status" aria-live="polite"></div>
+
+<dialog id="dlg">
+  <h2 id="dlgTitle"></h2>
+  <p id="dlgText"></p>
+  <div id="dlgList"></div>
+  <div id="dlgBtns" class="stack"></div>
+</dialog>
+
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

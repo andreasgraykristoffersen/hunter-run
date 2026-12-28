@@ -1,0 +1,20 @@
+{
+  "name": "hunter-run",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GPS hunter and runner tag game as an installable web app",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^6.0.1",
+    "@fontsource/barlow-condensed": "^6.0.1",
+    "leaflet": "^1.9.4",
+    "ws": "^8.23.4"
+  }
+}
