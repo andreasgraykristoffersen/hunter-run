@@ -266,7 +266,7 @@ class Room {
     // Both phones can be a few meters wrong, so add their own error to the range (max 30 m).
     const slack = target.pos ? Math.min(30, (hunter.pos.acc || 0) + (target.pos.acc || 0)) : 0;
     if (!target.pos || distance(hunter.pos, target.pos) > this.settings.tagRange + slack) {
-      fail(`You are too far from ${target.name}.`);
+      fail(`Your phone says you are too far from ${target.name}. Go closer, or let ${target.name} press “I got tagged”.`);
     }
     target.tag = { by: hunter.id, name: hunter.name, until: now + TAG_ANSWER_MS };
   }
@@ -343,7 +343,7 @@ class Room {
     const v = {
       t: 'state', now, code: this.code, phase: this.phase, hostId: this.hostId, you: me.id,
       settings: this.settings, border: this.border, result: this.result,
-      players: this.list.map((p) => ({ id: p.id, name: p.name, role: p.role, online: !this.isLost(p, now), gps: !!p.pos, rough: !!p.pos && p.pos.acc > ROUGH })),
+      players: this.list.map((p) => ({ id: p.id, name: p.name, role: p.role, online: !this.isLost(p, now), gps: !!p.pos, rough: !!p.pos && p.pos.acc > ROUGH, tagged: !!p.tag })),
       feed: this.feed.filter((f) => f.to === 'all' || f.to === me.role).slice(-6).map(({ id, text, kind }) => ({ id, text, kind })),
     };
     if (!this.playing) return v;
@@ -355,6 +355,7 @@ class Room {
       v.live = this.runners.filter((p) => p.exposed && p.pos).map(spot);
       const liveIds = new Set(v.live.map((s) => s.id));
       v.seen = this.seen.filter((s) => !liveIds.has(s.id));
+      v.asking = this.runners.filter((p) => p.tag?.by === me.id).map((p) => ({ name: p.name, until: p.tag.until }));
     } else {
       v.outSince = me.outSince;
       v.exposed = me.exposed;

@@ -186,3 +186,18 @@ test('a rough position does not put you outside unless it surely is', () => {
   assert.equal(r.outSince, null);
   assert.equal(room.view(r, 3000).players.find((p) => p.id === r.id).rough, false);
 });
+
+test('a tag shows right away, and goes away again when the runner says no', () => {
+  const { room, hunter, runners: [r, other] } = game();
+  room.tick(120000);
+  const marked = (p) => room.view(p, 121000).players.filter((q) => q.tagged).map((q) => q.id);
+  room.askTag(hunter, r.id, 121000);
+  assert.deepEqual(marked(hunter), [r.id]);
+  assert.deepEqual(marked(other), [r.id]);
+  assert.deepEqual(room.view(hunter, 121000).asking, [{ name: r.name, until: 136000 }]);
+  assert.equal(room.view(other, 121000).asking, undefined);
+  room.answerTag(r, false, 122000);
+  assert.deepEqual(marked(hunter), []);
+  assert.deepEqual(room.view(hunter, 122000).asking, []);
+  assert.equal(r.role, 'runner');
+});

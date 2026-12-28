@@ -693,14 +693,16 @@ let spotNews = '';
 let fitted = false;
 let spotKey = '';
 let spotTips = [];
+// A tagged runner stops counting at once, also while their phone still asks if it is true.
+const freeRunners = () => S.players.filter((p) => p.role === 'runner' && !p.tagged);
 function renderGame() {
   const role = myRole();
   $('game').className = `full ${role}`;
   $('role').textContent = role;
-  const n = S.players.filter((p) => p.role === 'runner').length;
+  const n = freeRunners().length;
   $('left').textContent = `${n} ${n === 1 ? 'runner' : 'runners'} left`;
   $('tagBtn').textContent = role === 'hunter' ? 'Tag a runner' : 'I got tagged';
-  $('tagBtn').disabled = S.phase !== 'hunting';
+  $('tagBtn').disabled = S.phase !== 'hunting' || (role === 'hunter' && !n);
 
   if (!gMap) {
     gMap = makeMap('gameMap');
@@ -793,7 +795,7 @@ $('tagBtn').onclick = () => {
   if (myRole() === 'runner') {
     return confirmBox('Did you get tagged?', 'You become a hunter.', 'Yes, I got tagged', () => act({ t: 'caught' }));
   }
-  const runners = S.players.filter((p) => p.role === 'runner');
+  const runners = freeRunners();
   dialog('pick', {
     title: 'Who did you tag?',
     list: runners.map((p) => button(p.name, 'btn', () => { closeDialog(); act({ t: 'tag', id: p.id }); })),
@@ -826,6 +828,9 @@ function tickClock() {
     $('endText').textContent = last ? '' : `Game ends in ${mmss((S.endsAt - now) / 1000)}`;
   }
   updateTips();
+
+  $('askBar').hidden = !S.asking?.length;
+  $('askBar').textContent = (S.asking || []).map((a) => `You tagged ${a.name}. Waiting for their yes: ${Math.max(0, Math.ceil((a.until - now) / 1000))} s`).join('\n');
 
   // Outside the border: count down, then tell the runner they are live on the hunter map.
   const out = !hunter && !!S.outSince;

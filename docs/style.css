@@ -124,6 +124,7 @@ button { cursor: pointer; touch-action: manipulation; }
 #game.hunter #tagBtn:not(:disabled) { background: var(--hunter); border-color: var(--hunter); color: var(--ink); }
 .btn.round { position: absolute; right: 14px; bottom: 26px; z-index: 2; width: 56px; height: 56px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
 #gpsBar { position: absolute; left: 14px; right: 84px; bottom: 26px; z-index: 2; padding: 8px 12px; border-radius: 8px; background: var(--alarm); color: var(--white); font-weight: 700; font-size: 15px; line-height: 1.25; }
+#askBar { position: absolute; inset: 0 0 auto; z-index: 2; padding: 10px 16px; background: var(--ink); color: var(--white); font-weight: 700; white-space: pre-line; }
 #outBox { position: absolute; inset: 0 0 auto; z-index: 3; display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--alarm); color: var(--white); font-weight: 700; font-size: 19px; line-height: 1.2; }
 #outNum { font-size: 130px; line-height: .85; }
 #outNum:empty { display: none; }
