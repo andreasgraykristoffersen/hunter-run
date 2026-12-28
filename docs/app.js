@@ -20,8 +20,9 @@ const isHost = () => S && S.hostId === S.you;
 const myRole = () => S?.players.find((p) => p.id === S.you)?.role;
 
 const store = {
-  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
-  set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+  // Other apps on the same github.io address share this storage, so our names start with hunter-run.
+  get(k) { try { return JSON.parse(localStorage.getItem(`hunter-run:${k}`)); } catch { return null; } },
+  set(k, v) { try { v === null ? localStorage.removeItem(`hunter-run:${k}`) : localStorage.setItem(`hunter-run:${k}`, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 let session = store.get('session');
 
