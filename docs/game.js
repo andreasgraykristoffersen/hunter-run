@@ -57,7 +57,9 @@ function metersOutside(border, pos) {
   return inside ? 0 : best;
 }
 // GPS wobbles, so allow a few meters of slack when the phone says it is unsure.
-const borderSlack = (pos) => Math.min(10, (pos.acc || 0) * 0.5);
+// Above ROUGH meters the phone is only guessing, so it must be outside by more than the whole guess.
+const ROUGH = 100;
+const borderSlack = (pos) => (pos.acc > ROUGH ? pos.acc : Math.min(10, (pos.acc || 0) * 0.5));
 
 // ---------- cleaning what phones send ----------
 function cleanName(v) {
@@ -341,7 +343,7 @@ class Room {
     const v = {
       t: 'state', now, code: this.code, phase: this.phase, hostId: this.hostId, you: me.id,
       settings: this.settings, border: this.border, result: this.result,
-      players: this.list.map((p) => ({ id: p.id, name: p.name, role: p.role, online: !this.isLost(p, now), gps: !!p.pos })),
+      players: this.list.map((p) => ({ id: p.id, name: p.name, role: p.role, online: !this.isLost(p, now), gps: !!p.pos, rough: !!p.pos && p.pos.acc > ROUGH })),
       feed: this.feed.filter((f) => f.to === 'all' || f.to === me.role).slice(-6).map(({ id, text, kind }) => ({ id, text, kind })),
     };
     if (!this.playing) return v;

@@ -174,3 +174,15 @@ test('a saved room goes on where it stopped', () => {
   back.tick(360000);
   assert.equal(back.nextPing, 480000);
 });
+
+test('a rough position does not put you outside unless it surely is', () => {
+  const { room, runners: [r] } = game();
+  room.setPos(r, at(600, 0, 2000), 1000);
+  assert.equal(r.outSince, null, 'could still be inside');
+  assert.equal(room.view(r, 1000).players.find((p) => p.id === r.id).rough, true);
+  room.setPos(r, at(3000, 0, 2000), 2000);
+  assert.equal(r.outSince, 2000, 'cannot be inside');
+  room.setPos(r, at(0, 0, 5), 3000);
+  assert.equal(r.outSince, null);
+  assert.equal(room.view(r, 3000).players.find((p) => p.id === r.id).rough, false);
+});

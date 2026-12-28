@@ -117,7 +117,9 @@ async function keepAwake() {
 }
 
 // ---------- GPS ----------
-let me = null; // {lat, lng, acc}
+let me = null; // {lat, lng, acc, at}
+const ROUGH = 100; // meters. Worse than this is a guess from cell towers or Wi-Fi, not real GPS.
+const isRough = () => !!me && me.acc > ROUGH;
 let watchId = null;
 let gpsError = '';
 let lastSent = 0;
@@ -128,8 +130,11 @@ function startGps() {
     return renderGps();
   }
   watchId = navigator.geolocation.watchPosition((p) => {
-    me = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+    const fix = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
     gpsError = '';
+    // Phones mix in rough guesses. Skip one that is only a blurrier version of the good spot we have.
+    if (me && fix.acc > ROUGH && me.acc <= ROUGH && fix.at - me.at < 120000 && L.latLng(me).distanceTo(fix) <= fix.acc) return;
+    me = fix;
     if (Date.now() - lastSent > 900) sendPos();
     renderGps();
     drawMe();
@@ -140,7 +145,7 @@ function startGps() {
       stopGps();
     } else if (!me) gpsError = 'Cannot find you yet. Go outside and wait a moment.';
     renderGps();
-  }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
   renderGps();
 }
 function stopGps() {
@@ -150,7 +155,7 @@ function stopGps() {
 function sendPos() {
   if (!me || !S) return;
   lastSent = Date.now();
-  send({ t: 'pos', ...me });
+  send({ t: 'pos', lat: me.lat, lng: me.lng, acc: me.acc });
 }
 // A phone that stands still may get no new GPS fixes, so repeat the last one. It also tells the server we are here.
 setInterval(() => {
@@ -158,10 +163,17 @@ setInterval(() => {
   if (me) sendPos();
   else send({ t: 'alive' });
 }, 1000);
+const roughText = () => `This device only knows roughly where you are (within ${meters(me.acc)}).`;
+const roughHelp = /Android/.test(navigator.userAgent) ? 'Turn on “Use precise location” for your browser, and go outside.'
+  : /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'Turn on “Precise Location” for your browser in Settings, and go outside.'
+    : 'Computers have no GPS. Use a phone to play.';
 function renderGps() {
   const box = $('gpsBox');
-  box.className = gpsError ? 'notice bad' : 'notice';
-  box.textContent = gpsError || (me ? `GPS works. It knows where you are within ${Math.max(1, Math.round(me.acc))} m.` : 'Looking for GPS. Tap Allow if your phone asks.');
+  box.className = gpsError || isRough() ? 'notice bad' : 'notice';
+  box.textContent = gpsError || (!me ? 'Looking for GPS. Tap Allow if your phone asks.'
+    : isRough() ? `${roughText()} ${roughHelp}` : `GPS works. It knows where you are within ${Math.max(1, Math.round(me.acc))} m.`);
+  $('gpsBar').textContent = gpsError || (isRough() ? roughText() : '');
+  $('gpsBar').hidden = !$('gpsBar').textContent;
 }
 
 // ---------- connection ----------
@@ -237,9 +249,10 @@ const send = (m) => !!link && link.send(m);
 function act(m) { if (!send(m)) toast('No connection. Try again in a moment.', true); }
 setInterval(() => { if (S && session?.host && link) offline(link.isUp() ? '' : 'No internet. Players cannot reach your game.'); }, 2000);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
+  if (document.hidden || !S) return;
   keepAwake();
-  sendPos();
+  send({ t: 'alive' }); // our last position may be old, so wait for a new one
+  if (watchId !== null) { stopGps(); startGps(); } // some phones leave GPS stuck after the screen was off
 });
 
 function handle(m) {
@@ -486,6 +499,7 @@ function playerRow(p, canKick) {
   if (p.id === S.hostId) tags.push('Host');
   if (!p.online) tags.push('Lost signal');
   else if (!p.gps) tags.push('No GPS');
+  else if (p.rough) tags.push('Bad GPS');
   li.append(el('span', 'tag', tags.join(', ')));
   if (canKick && p.id !== S.you) {
     const b = button('Remove', '', () => confirmBox(`Remove ${p.name}?`, '', 'Remove', () => act({ t: 'kick', id: p.id })));
@@ -518,6 +532,7 @@ let edMap = null;
 let edLayer = null;
 let edHandles = null;
 let edMe = null;
+let edAcc = null;
 let mode = 'circle';
 let center = null;
 let corners = [];
@@ -531,13 +546,14 @@ $('borderBtn').onclick = () => {
     edLayer = L.layerGroup().addTo(edMap);
     edHandles = L.layerGroup().addTo(edMap);
     edMap.on('click', (e) => {
-      goToMe = false;
+      follow = false;
       showFound(null);
       const p = { lat: e.latlng.lat, lng: e.latlng.wrap().lng };
       if (mode === 'circle') center = p;
       else if (corners.length < 60) corners.push(p);
       drawEditor();
     });
+    edMap.on('dragstart', () => { follow = false; });
   }
   edMap.invalidateSize();
   const b = S.border;
@@ -546,35 +562,52 @@ $('borderBtn').onclick = () => {
   if (b?.type === 'circle') $('size').value = (Math.log(b.radius / 50) / Math.log(100)) * 100;
   $('find').value = '';
   showFound(null);
-  goToMe = !b && !me; // jump there as soon as the phone knows
-  editorGps();
-  if (b) edMap.fitBounds(L.latLngBounds(borderPoints(b)), { padding: [30, 30], animate: false });
-  else if (me) edMap.setView([me.lat, me.lng], 15, { animate: false });
+  follow = false;
   setMode(b?.type === 'poly' ? 'poly' : 'circle');
+  if (b) edMap.fitBounds(L.latLngBounds(borderPoints(b)), { padding: [30, 30], animate: false });
+  else followMe();
+  editorGps();
 };
 // ---------- search and find me ----------
-let goToMe = false;
+// The first position is often rough and gets better after some seconds, so keep following
+// until it is good or until you move something yourself.
+let follow = false;
+let followed = null; // the position the editor moved to last
+function followMe() {
+  follow = true;
+  followed = null;
+  editorGps();
+}
 function editorGps() {
   if (!editing || !edMap || !me) return;
-  if (!edMe) edMe = L.marker([me.lat, me.lng], { icon: icon('dot runner', 24), interactive: false }).addTo(edMap);
-  edMe.setLatLng([me.lat, me.lng]);
-  if (goToMe) moveEditor(me, null);
+  const at = [me.lat, me.lng];
+  if (!edMe) {
+    edAcc = L.circle(at, { radius: me.acc, weight: 2, color: '#1b4fd8', fillOpacity: 0.12, interactive: false }).addTo(edMap);
+    edMe = L.marker(at, { icon: icon('dot runner', 24), interactive: false }).addTo(edMap);
+  }
+  edMe.setLatLng(at);
+  edAcc.setLatLng(at).setRadius(me.acc);
+  if (follow && (!followed || me.acc < followed.acc)) {
+    followed = me;
+    // A rough spot: show the whole area you could be in.
+    moveEditor(me, isRough() ? edAcc.getBounds() : null);
+    follow = me.acc > 20;
+  }
+  editorHelp();
 }
 function moveEditor(p, box) {
-  goToMe = false;
   if (mode === 'circle') center = { lat: p.lat, lng: p.lng };
   drawEditor();
   const b = editedBorder();
-  if (mode === 'circle' && b) edMap.fitBounds(L.latLngBounds(borderPoints(b)), { padding: [20, 20], animate: false });
+  if (mode === 'circle' && b) edMap.fitBounds(L.latLngBounds(borderPoints(b)).extend(follow && box ? box : borderPoints(b)), { padding: [20, 20], animate: false });
   else if (box) edMap.fitBounds(box, { maxZoom: 17, animate: false });
   else edMap.setView([p.lat, p.lng], 16, { animate: false });
 }
 $('findMe').onclick = () => {
   showFound(null);
-  if (me) return moveEditor(me, null);
-  goToMe = true;
   startGps();
-  toast(gpsError || 'Finding you…', !!gpsError);
+  followMe();
+  if (!me) toast(gpsError || 'Finding you…', !!gpsError);
 };
 function showFound(items) {
   $('found').hidden = !items;
@@ -595,6 +628,7 @@ $('findForm').onsubmit = async (e) => {
       const [first, ...rest] = p.display_name.split(', ');
       const b = button(first, '', () => {
         showFound(null);
+        follow = false;
         const [s, n, w, east] = p.boundingbox.map(Number);
         moveEditor({ lat: Number(p.lat), lng: Number(p.lon) }, [[s, w], [n, east]]);
       });
@@ -625,14 +659,17 @@ function drawEditorShape() {
   $('sizeOut').textContent = `${meters(radius() * 2)} across`;
   $('edSave').disabled = !b;
   $('undoBtn').disabled = $('clearBtn').disabled = !corners.length;
-  $('edHelp').textContent = mode === 'circle'
+  editorHelp();
+}
+function editorHelp() {
+  $('edHelp').textContent = follow && isRough() ? `${roughText()} Wait, search, or tap the right place.` : mode === 'circle'
     ? (center ? 'Tap the map to move the circle.' : 'Tap the map where the middle should be.')
     : (corners.length < 3 ? 'Tap the map to add corners. You need at least 3.' : 'Drag a corner to move it. Tap to add more.');
 }
 function drawEditor() {
   edHandles.clearLayers();
   const handle = (p, move) => L.marker(p, { icon: icon('corner', 26), draggable: true, bubblingMouseEvents: false })
-    .on('drag', (e) => { move({ lat: e.latlng.lat, lng: e.latlng.lng }); drawEditorShape(); }).addTo(edHandles);
+    .on('drag', (e) => { follow = false; move({ lat: e.latlng.lat, lng: e.latlng.lng }); drawEditorShape(); }).addTo(edHandles);
   if (mode === 'circle') { if (center) handle(center, (p) => { center = p; }); } else corners.forEach((p, i) => handle(p, (q) => { corners[i] = q; }));
   drawEditorShape();
 }

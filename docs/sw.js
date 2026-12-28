@@ -1,5 +1,5 @@
 // Keeps a copy of the app so it opens fast. The newest version is always tried first.
-const CACHE = 'hunter-run-2';
+const CACHE = 'hunter-run-3';
 const SHELL = [
   './', 'style.css', 'app.js', 'game.js', 'net.js', 'host.js', 'manifest.webmanifest', 'icon-192.png',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/mqtt.min.js',
